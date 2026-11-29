@@ -1157,6 +1157,36 @@
       ]
     },
     {
+      "slug": "out-of-distribution",
+      "concept": "分布外（Out-of-distribution）",
+      "area": "深層学習",
+      "tier": "B",
+      "optional": false,
+      "syllabus_refs": [
+        "3.1.ii",
+        "3.7.iii"
+      ],
+      "status": "done",
+      "related": [
+        {
+          "slug": "softmax-and-onehot",
+          "why": "ソフトマックスの確率が既知クラスの間の配分でしかないことが、分布外で確信度が高く出る理由になるため"
+        },
+        {
+          "slug": "deep-ensemble",
+          "why": "モデル間の予測のばらつきで分布外を見分ける方法と、その限界を確かめられるため"
+        },
+        {
+          "slug": "sigmoid-activation",
+          "why": "2クラスのシグモイド出力も同じく二つのクラスの間の配分であることを確認できるため"
+        },
+        {
+          "slug": "generalization-error",
+          "why": "同じ分布での未知データの誤差と、分布の外の入力に対する振る舞いを区別できるため"
+        }
+      ]
+    },
+    {
       "slug": "hyperparameter-tuning",
       "concept": "ハイパーパラメータ調整",
       "area": "深層学習",
