@@ -44,6 +44,7 @@ H2_ORDER = (
     "実装で確かめる",
     "取り違えやすいもの",
     "想起チェック",
+    "演習",  # 任意。自作の4択（check_practice が形を見る）。試験問題の再現ではない
 )
 H2_REQUIRED = {"ひとことで言うと", "仕組み", "試験でどう問われるか", "想起チェック"}
 
@@ -53,6 +54,7 @@ VISUAL_PATTERNS = (
     r'<div class="analogy"',
     r'<div class="caution"',
     r'<details class="recall"',
+    r'<div class="practice"',
     r"^\s*\$\$",                      # ディスプレイ数式
     r"^```",                          # コードブロック
     r"^\s*[-*]\s+\[[ x]\]",           # チェックリスト
@@ -234,7 +236,9 @@ def check_tables(stem: str, body: str) -> list[Finding]:
 # CommonMark が中身をまるごと生の HTML として扱う＝Markdown も数式も解釈されない。
 # 実害（2026-08-18）: caution / details に書いた $...$ が、KaTeX を通らず
 # 「$\varepsilon$」の生文字のままページに出た。ERROR 0 のまま壊れていたので機械で塞ぐ。
-RAW_HTML_OPEN = re.compile(r'^\s*<(div class="(?:analogy|caution)"|details class="recall")>\s*$')
+RAW_HTML_OPEN = re.compile(
+    r'^\s*<(div class="(?:analogy|caution)"|div class="practice" data-answer="\d+"'
+    r'|details class="(?:recall|practice-answer)")>\s*$')
 RAW_HTML_CLOSE = re.compile(r'^\s*</(div|details)>\s*$')
 
 
@@ -264,6 +268,67 @@ def check_raw_html_blocks(stem: str, body: str) -> list[Finding]:
             out.append(Finding("ERROR", "MATH_IN_SUMMARY",
                                f"{stem}: {i+1}行目 <summary> の中の数式は描画されません"
                                "（言葉で書くか、本文側に出す）"))
+    return out
+
+
+# 演習（自作の4択）。GitHub 上でも md として読める素の HTML で書き、サイト側が押せる形に
+# 組み替える。組み替えは「選択肢の ol」と「解説の ol」が同じ順・同じ数で並ぶことに頼るので、
+# 形が崩れると外れの解説が別の選択肢に付く。それを機械で止める。
+PRACTICE_OPEN = re.compile(r'^\s*<div class="practice" data-answer="(\d+)">\s*$')
+PRACTICE_ANSWER = re.compile(r"正解は\s*(\d+)")
+# 演習は自作の理解確認であって試験問題の再現ではない（README）。そう名乗る語を置かない。
+PRACTICE_BANNED = re.compile(r"想定問題|予想問題|過去問|本番そっくり|本番形式|的中")
+OL_ITEM = re.compile(r"^(\d+)\.\s+\S")
+
+
+def _ol_count(lines: list[str]) -> int:
+    nums = [int(m.group(1)) for line in lines if (m := OL_ITEM.match(line))]
+    return len(nums) if nums == list(range(1, len(nums) + 1)) else -1
+
+
+def check_practice(stem: str, body: str) -> list[Finding]:
+    out: list[Finding] = []
+    lines = strip_code_blocks(body).splitlines()
+    for i, line in enumerate(lines):
+        m = PRACTICE_OPEN.match(line)
+        if not m:
+            if '<div class="practice"' in line:
+                out.append(Finding("ERROR", "PRACTICE_FORM",
+                                   f'{stem}: {i+1}行目 演習の開きタグは <div class="practice" data-answer="N"> の形にしてください'))
+            continue
+        answer = int(m.group(1))
+        # 対応する </div> まで（中の </details> は数えない）
+        end = next((j for j in range(i + 1, len(lines)) if lines[j].strip() == "</div>"), None)
+        if end is None:
+            out.append(Finding("ERROR", "PRACTICE_FORM", f"{stem}: {i+1}行目 演習の </div> がありません"))
+            continue
+        block = lines[i + 1:end]
+        d = next((k for k, l in enumerate(block) if l.strip().startswith('<details class="practice-answer">')), None)
+        if d is None:
+            out.append(Finding("ERROR", "PRACTICE_FORM",
+                               f'{stem}: {i+1}行目 演習に <details class="practice-answer"> がありません'))
+            continue
+        n_opt, n_why = _ol_count(block[:d]), _ol_count(block[d:])
+        if n_opt != 4:
+            out.append(Finding("ERROR", "PRACTICE_FORM",
+                               f"{stem}: {i+1}行目 演習の選択肢が 1. から始まる4つの番号付きリストになっていません"))
+        if n_why != n_opt:
+            out.append(Finding("ERROR", "PRACTICE_FORM",
+                               f"{stem}: {i+1}行目 解説の数（{n_why}）が選択肢の数（{n_opt}）と揃っていません"
+                               "（外れの選択肢にも1つずつ解説を書く）"))
+        if not 1 <= answer <= max(n_opt, 1):
+            out.append(Finding("ERROR", "PRACTICE_FORM",
+                               f"{stem}: {i+1}行目 data-answer={answer} が選択肢の範囲外です"))
+        shown = PRACTICE_ANSWER.search("\n".join(block[d:]))
+        if not shown or int(shown.group(1)) != answer:
+            out.append(Finding("ERROR", "PRACTICE_FORM",
+                               f"{stem}: {i+1}行目 解説の「正解は N」と data-answer={answer} が一致しません"
+                               "（GitHub で読む人とサイトで押す人に別の正解が出る）"))
+    parts = re.split(r"^##\s+(.+)$", body, flags=re.M)
+    for k in range(1, len(parts), 2):
+        if parts[k].strip() == "演習" and (b := PRACTICE_BANNED.search(parts[k + 1])):
+            out.append(Finding("ERROR", "PRACTICE_NAMING",
+                               f"{stem}: 演習に「{b.group(0)}」とあります。自作の理解確認であって、試験問題の再現と名乗らない"))
     return out
 
 
@@ -457,6 +522,7 @@ def validate(paths: list[Path], *, check_links_: bool, check_code_: bool) -> lis
         findings += check_visual_gap(stem, body)
         findings += check_tables(stem, body)
         findings += check_raw_html_blocks(stem, body)
+        findings += check_practice(stem, body)
         findings += check_internal_links(stem, body, existing)
         findings += check_math(stem, body)
         findings += check_length(stem, body, ledger.get(stem, {}).get("tier", ""))
