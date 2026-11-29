@@ -1187,6 +1187,32 @@
       ]
     },
     {
+      "slug": "adversarial-examples",
+      "concept": "敵対的サンプルと敵対的訓練",
+      "area": "深層学習",
+      "tier": "B",
+      "optional": false,
+      "syllabus_refs": [
+        "3.7.i",
+        "3.2.ii"
+      ],
+      "status": "done",
+      "related": [
+        {
+          "slug": "out-of-distribution",
+          "why": "分布から離れた入力と、元の入力のすぐ近くにある入力を区別できるため"
+        },
+        {
+          "slug": "image-augmentation",
+          "why": "でたらめなノイズを足すデータ拡張と、勾配に合わせたノイズの違いを比べられるため"
+        },
+        {
+          "slug": "backpropagation",
+          "why": "重みではなく入力についての勾配を、同じ仕組みで求めることを確かめられるため"
+        }
+      ]
+    },
+    {
       "slug": "hyperparameter-tuning",
       "concept": "ハイパーパラメータ調整",
       "area": "深層学習",
@@ -1780,6 +1806,31 @@
         {
           "slug": "container-virtualization",
           "why": "軽量化したモデルをエッジ環境へ再現可能に配備する方法が分かる"
+        }
+      ]
+    },
+    {
+      "slug": "knowledge-distillation",
+      "concept": "知識の蒸留",
+      "area": "開発・運用環境",
+      "tier": "B",
+      "optional": false,
+      "syllabus_refs": [
+        "5.1.i"
+      ],
+      "status": "done",
+      "related": [
+        {
+          "slug": "edge-model-compression",
+          "why": "枝刈り・量子化と並ぶ軽量化の一つとして、削る対象の違いを確かめられるため"
+        },
+        {
+          "slug": "temperature-and-decoding",
+          "why": "温度で確率を柔らかくする式が、デコードの温度と同じであることを確認できるため"
+        },
+        {
+          "slug": "transfer-learning",
+          "why": "学習済みモデルの知識を別のモデルに渡す点で似ているが、渡し方が違うことを区別できるため"
         }
       ]
     },
@@ -2722,6 +2773,32 @@
       ]
     },
     {
+      "slug": "tokenization-subword",
+      "concept": "トークン化とサブワード",
+      "area": "深層学習",
+      "tier": "B",
+      "optional": false,
+      "syllabus_refs": [
+        "4.4.i",
+        "4.4.ii"
+      ],
+      "status": "done",
+      "related": [
+        {
+          "slug": "word-embedding",
+          "why": "区切り方を決めたあとで各トークンにベクトルを割り当てる、という順番を確かめられるため"
+        },
+        {
+          "slug": "bert-pretraining",
+          "why": "WordPiece で区切った列に対して事前学習していることを確認できるため"
+        },
+        {
+          "slug": "perplexity",
+          "why": "トークンあたりの値なので、区切り方が違うモデルどうしを比べる際の注意が分かるため"
+        }
+      ]
+    },
+    {
       "slug": "autoregressive-generation",
       "concept": "自己回帰生成",
       "area": "深層学習",
@@ -2743,6 +2820,33 @@
         {
           "slug": "diffusion-model",
           "why": "逐次的な次要素予測と、ノイズ除去を反復する生成方式の違いを対比できる"
+        }
+      ]
+    },
+    {
+      "slug": "temperature-and-decoding",
+      "concept": "温度とデコード戦略",
+      "area": "深層学習",
+      "tier": "B",
+      "optional": false,
+      "syllabus_refs": [
+        "3.1.iii",
+        "4.6.i",
+        "4.5.iii"
+      ],
+      "status": "done",
+      "related": [
+        {
+          "slug": "autoregressive-generation",
+          "why": "次の要素の分布を出す枠組みと、そこから1つを選ぶ規則を分けて読めるため"
+        },
+        {
+          "slug": "softmax-and-onehot",
+          "why": "温度1のソフトマックスが基準になり、ロジットを温度で割る意味を確かめられるため"
+        },
+        {
+          "slug": "knowledge-distillation",
+          "why": "同じ温度付きソフトマックスを、生成ではなく先生の確率を柔らかくする目的で使う例と比べられるため"
         }
       ]
     },
