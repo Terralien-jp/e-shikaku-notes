@@ -378,6 +378,16 @@ BARE_CMDS = (
 ).split()
 BARE_RE = re.compile(r"(?<![\\A-Za-z])(" + "|".join(sorted(BARE_CMDS, key=len, reverse=True)) + r")(?![A-Za-z])")
 MATH_SPAN = re.compile(r"\$\$.*?\$\$|\$[^$\n]+\$", re.S)
+_CMD_ALT = "|".join(sorted(BARE_CMDS, key=len, reverse=True))
+DOUBLED_RE = re.compile(r"(?<!\\)\\\\(" + _CMD_ALT + r")(?![A-Za-z])")
+# 英字の連なりの中に埋もれていたら貼り付きとみなすコマンド。短い名前（mu, eta,
+# sum 等）は普通の英字列にも現れるので、5文字以上で他の単語に紛れにくいものだけ。
+GLUE_CMDS = ("mathbf mathbb mathrm mathsf mathcal operatorname partial nabla infty "
+             "boldsymbol lambda langle rangle propto approx mapsto epsilon "
+             "varepsilon alpha theta kappa sigma omega Lambda Sigma Omega").split()
+WORD_RE = re.compile(r"(?<![\\A-Za-z])[A-Za-z]+")
+# \text{...} 等の中身は地の英語なので見ない
+TEXT_ARG_RE = re.compile(r"\\(?:text|textrm|textbf|mathrm|operatorname)\{[^{}]*\}")
 
 
 def check_math_escape(stem: str, body: str) -> list[Finding]:
@@ -385,15 +395,55 @@ def check_math_escape(stem: str, body: str) -> list[Finding]:
     stripped = strip_code_blocks(body)
     for span in MATH_SPAN.finditer(stripped):
         expr = span.group(0)
-        for m in BARE_RE.finditer(expr):
+        # \text{...} 等の中身は地の英語なので見ない
+        plain = TEXT_ARG_RE.sub("", expr)
+        for m in BARE_RE.finditer(plain):
             # x_{max} のような添字の英単語は誤検出なので除く
-            before = expr[:m.start()]
+            before = plain[:m.start()]
             if before.endswith("{") and before[:-1].endswith(("_", "^")):
                 continue
             out.append(Finding("ERROR", "MATH_ESCAPE",
                                f"{stem}: 数式内の {m.group(1)} にバックスラッシュがありません: {expr[:60]}"))
+        # \\mathbf のような二重バックスラッシュ。KaTeX は \\ を改行と読み、続く
+        # mathbf を英字列として描くので、パーサは通るが表示は崩れる。
+        # （\\ の後に \alpha 等が続く正しい改行は、3本目の \ があるので当たらない）
+        for m in DOUBLED_RE.finditer(expr):
+            out.append(Finding("ERROR", "MATH_ESCAPE",
+                               f"{stem}: 数式内の \\\\{m.group(1)} はバックスラッシュが二重です: {expr[:60]}"))
+        # W_amathbf のように、バックスラッシュが落ちて直前の英字に貼り付いた形。
+        # BARE_RE は直前が英字だと見ないので、ここで英字の連なりの中を探す。
+        for w in WORD_RE.finditer(plain):
+            word = w.group(0)
+            if word in BARE_CMDS:
+                continue  # 単独の裸コマンドは BARE_RE が拾う
+            hit = next((c for c in GLUE_CMDS if c in word), None)
+            if hit:
+                out.append(Finding("ERROR", "MATH_ESCAPE",
+                                   f"{stem}: 数式内の {word} に {hit} が貼り付いています（バックスラッシュ抜けの疑い）: {expr[:60]}"))
     if "\t" in stripped:
         out.append(Finding("ERROR", "MATH_ESCAPE", f"{stem}: 本文にタブ文字があります（\\theta 等の書き損じの疑い）"))
+    return out
+
+
+# 差分やマージの残骸（@@ の行・競合マーカー）と、同じ段落の二重貼り。
+# 手で継ぎ足した編集で起き、どちらも描画は通るのでビルドでは気づけない。
+RESIDUE_RE = re.compile(r"^(?:@@.*|<{7}.*|={7}|>{7}.*)$", re.M)
+
+
+def check_edit_residue(stem: str, body: str) -> list[Finding]:
+    out: list[Finding] = []
+    stripped = strip_code_blocks(body)
+    for m in RESIDUE_RE.finditer(stripped):
+        out.append(Finding("ERROR", "EDIT_RESIDUE", f"{stem}: 差分・競合の残骸らしい行があります: {m.group(0)[:40]}"))
+    seen: set[str] = set()
+    for para in re.split(r"\n\s*\n", stripped):
+        para = para.strip()
+        # 表・リスト・HTML・数式ブロックは同じ形が並んでもよいので、地の文だけ見る
+        if len(para) < 60 or para.startswith(("|", "<", "#", "$$", "-", "*", "1.")):
+            continue
+        if para in seen:
+            out.append(Finding("ERROR", "EDIT_RESIDUE", f"{stem}: 同じ段落が2回あります: {para[:40]}"))
+        seen.add(para)
     return out
 
 
@@ -525,6 +575,7 @@ def validate(paths: list[Path], *, check_links_: bool, check_code_: bool) -> lis
         findings += check_practice(stem, body)
         findings += check_internal_links(stem, body, existing)
         findings += check_math(stem, body)
+        findings += check_edit_residue(stem, body)
         findings += check_length(stem, body, ledger.get(stem, {}).get("tier", ""))
         if check_code_:
             findings += check_code(stem, body)
@@ -533,15 +584,53 @@ def validate(paths: list[Path], *, check_links_: bool, check_code_: bool) -> lis
     return findings
 
 
+# 機械ゲートは「止めること」を見るまで効いていると数えない。壊した入力で鳴り、
+# 正しい書き方では鳴らないことを、数式と編集残骸の検査について確かめる。
+_PARA = "これは六十字を超える地の文の段落です。同じ段落が二度貼られると、読者には同じことが繰り返し書かれているように見えて混乱します。"
+SELF_TEST_BAD = {
+    "二重バックスラッシュ": "式は $\\\\mathbf{x}$ です。",
+    "英字への貼り付き": "式は $W_amathbf{s}$ です。",
+    "裸のコマンド": "式は $mathbf{x}$ です。",
+    "差分の残骸": "前\n\n@@\n 後",
+    "競合マーカー": "<<<<<<< HEAD\nA\n=======\nB\n>>>>>>> x",
+    "段落の重複": _PARA + "\n\n| a |\n\n" + _PARA,
+}
+SELF_TEST_GOOD = {
+    "cases の改行": "$$f=\\begin{cases}x\\\\\\alpha x\\end{cases}$$",
+    "substack の改行": "$$\\sum_{\\substack{j\\\\j\\ne0}}$$",
+    "text の中の英語": "$\\text{alphabet theta}$",
+    "var 系コマンド": "$\\vartheta+\\varepsilon+\\Lambda$",
+    "添字の英単語": "$x_{max}$",
+    "正しい式": "$W_a\\mathbf{s}$",
+}
+
+
+def self_test() -> int:
+    def hits(b: str) -> list[Finding]:
+        return check_math_escape("self", b) + check_edit_residue("self", b)
+    bad = [k for k, b in SELF_TEST_BAD.items() if not hits(b)]
+    good = [k for k, b in SELF_TEST_GOOD.items() if hits(b)]
+    for k in bad:
+        print(f"[FAIL] 壊した入力が通った: {k}")
+    for k in good:
+        print(f"[FAIL] 正しい入力で鳴った: {k}")
+    print(f"self-test — 壊した入力 {len(SELF_TEST_BAD) - len(bad)}/{len(SELF_TEST_BAD)} を検出、"
+          f"正しい入力 {len(SELF_TEST_GOOD) - len(good)}/{len(SELF_TEST_GOOD)} が素通り")
+    return 1 if (bad or good) else 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="E資格 学び直しノートの機械検証")
     ap.add_argument("paths", nargs="*", help="検査する .md（省略時は content/ 全部）")
     ap.add_argument("--check-links", action="store_true", help="出典URLの生死を確かめる（ネットワーク使用）")
     ap.add_argument("--check-code", action="store_true", help="コードブロックを実行して確かめる")
     ap.add_argument("--json", action="store_true", help="機械可読で出す")
+    ap.add_argument("--self-test", action="store_true", help="検査自体が壊した入力で鳴るかを確かめる")
     ap.add_argument("--warn-only", action="store_true",
                     help="ERROR でも exit 0 にする。★CI では絶対に付けない")
     args = ap.parse_args(argv)
+    if args.self_test:
+        return self_test()
 
     paths = [Path(p) for p in args.paths] if args.paths else note_paths()
     if not paths:
