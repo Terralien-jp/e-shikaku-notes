@@ -34,7 +34,7 @@ sources:
 
 ## 仕組み
 
-サンプルの logits を $\\mathbf{z}$、クラス $k$ の予測確率を $p_k$、正解を表す one-hot ベクトルを $\\mathbf{y}$ とします。クラス数を $K$ とすると、損失は次の形です。
+サンプルの logits を $\mathbf{z}$、クラス $k$ の予測確率を $p_k$、正解を表す one-hot ベクトルを $\mathbf{y}$ とします。クラス数を $K$ とすると、損失は次の形です。
 
 $$
 L=-\sum_{k=1}^{K} y_k\log p_k=-\log p_t

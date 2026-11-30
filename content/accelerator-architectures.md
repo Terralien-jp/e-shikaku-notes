@@ -35,7 +35,7 @@ CPUは少数の強いコアで、分岐や逐次処理を短い時間で進め�
 
 ## 仕組み
 
-行列積を $\\mathbf{C}=\\mathbf{A}\\mathbf{B}$ とします。出力要素は
+行列積を $\mathbf{C}=\mathbf{A}\mathbf{B}$ とします。出力要素は
 
 $$
 c_{ij} = \sum_{k=1}^{K} a_{ik}b_{kj}
