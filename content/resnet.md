@@ -43,7 +43,7 @@ $$
 \mathbf{y}=\mathcal{F}(\mathbf{x},\{W_i\})+\mathbf{x}
 $$
 
-同じ式を通常の写像 $\mathcal{H}(\mathbf{x})$ で書けば、$\mathcal{F}=\mathcal{H}-\mathbf{x}$ です。逆伝播で上流へ戻る勾配を $\partial L/partialmathbf{y}$（$L$ は損失）とすると、ショートカットを含む入力勾配は概念的に
+同じ式を通常の写像 $\mathcal{H}(\mathbf{x})$ で書けば、$\mathcal{F}=\mathcal{H}-\mathbf{x}$ です。逆伝播で上流へ戻る勾配を $\partial L/\partial\mathbf{y}$（$L$ は損失）とすると、ショートカットを含む入力勾配は概念的に
 
 $$
 \frac{\partial L}{\partial\mathbf{x}}=\frac{\partial L}{\partial\mathbf{y}}\left(\frac{\partial\mathcal{F}}{\partial\mathbf{x}}+\mathbf{I}\right)
@@ -140,3 +140,76 @@ $\mathcal{F}(\mathbf{x})=\mathcal{H}(\mathbf{x})-\mathbf{x}$ です。出力は�
 identity にゼロを追加する方法か、$1\times1$ 畳み込みの射影 $W_s$ で合わせます。空間サイズを変える箇所では stride 2 も確認します。
 
 </details>
+
+## 演習
+
+このノートの内容から作った理解確認です。試験の問題文や形式を再現したものではありません。選択肢を1つ決めてから、答えと解説を確かめてください。外れの選択肢にも、そう考えたくなる理由と、どこで外れるかを書いています。
+
+<div class="practice" data-answer="4">
+
+**問1.** plain network の 18 層と 34 層を同じ設定で訓練した。34 層のほうが、訓練誤差もテスト誤差も高くなった。この結果の説明として最も適切なものはどれか。
+
+1. 34 層が訓練データに過剰に合わせ込み、過学習したため
+2. 34 層は表現力が足りず、18 層の関数を表せないため
+3. 訓練データの枚数が、深いネットワークには足りないため
+4. 最適化が良い解へ到達できていない、劣化問題が起きているため
+
+<details class="practice-answer">
+<summary>答えと解説</summary>
+
+**正解は 4。**
+
+1. テスト誤差が高いと聞くと、まず過学習を疑いたくなります。ただし過学習では訓練誤差は下がります。ここでは訓練誤差まで上がっているので、汎化の問題ではありません。
+2. 深いほど表現力が低いとは言えません。追加層を恒等写像にすれば 18 層の解を表現できるので、34 層が 18 層の解を表せないわけではありません。
+3. データ不足でも、起きるのはテスト誤差の悪化です。訓練誤差が増える現象は、データの枚数では説明できません。
+4. 正解です。表現上は浅いモデルを含むのに、最適化がその解へ到達できず、訓練誤差が悪化します。これが劣化問題です。
+
+</details>
+
+</div>
+
+<div class="practice" data-answer="2">
+
+**問2.** $\mathbf{y}=\mathcal{F}(\mathbf{x})+\mathbf{x}$ のスカラー版で、上流から来る勾配 $\partial L/\partial\mathbf{y}$ が 1、残差側の微分 $\partial\mathcal{F}/\partial\mathbf{x}$ が 0.05 のとき、$\partial L/\partial\mathbf{x}$ はいくつか。
+
+1. 0.05
+2. 1.05
+3. 0
+4. 1.0
+
+<details class="practice-answer">
+<summary>答えと解説</summary>
+
+**正解は 2。**
+
+1. 残差側だけを通る場合の値で、ショートカットのない plain network の勾配に当たります。ResNet では恒等経路が加わります。
+2. 正解です。$\partial L/\partial\mathbf{x}=\partial L/\partial\mathbf{y}\,(\partial\mathcal{F}/\partial\mathbf{x}+\mathbf{I})=1\times(0.05+1)$ です。
+3. ショートカットが勾配を遮断すると考えた値です。加算の微分は両方の入力へそのまま勾配を渡すので、恒等経路は勾配の通り道になります。
+4. 恒等経路の寄与だけを見た値です。残差側の微分 0.05 も足し合わされるので、1.0 にはなりません。
+
+</details>
+
+</div>
+
+<div class="practice" data-answer="3">
+
+**問3.** ResNet の identity shortcut と Highway network の経路の違いとして、最も適切なものはどれか。
+
+1. どちらもゲートで通す量を学習しており、違いはない
+2. identity shortcut は、通す量を学習して決める
+3. identity shortcut は常に開いていてパラメータを持たず、Highway はゲートがパラメータを持つ
+4. ResNet は、次元が変わる箇所でも必ず射影 $W_s$ を使う
+
+<details class="practice-answer">
+<summary>答えと解説</summary>
+
+**正解は 3。**
+
+1. 経路を足し戻す形が似ているので、同じものに見えます。ただし ResNet の identity shortcut にゲートはありません。
+2. 「通す量を学習する」のは Highway のゲートです。identity shortcut は入力をそのまま足すだけで、学習する量がありません。
+3. 正解です。identity shortcut は追加パラメータも計算量もなく、常に入力を通します。Highway は経路をゲートで制御し、そのゲートに学習パラメータがあります。
+4. 次元が変わる箇所では射影 $W_s$ を使う方法もありますが、identity にゼロを足して次元を増やす方法もあります。「必ず」射影とは限りません。
+
+</details>
+
+</div>
